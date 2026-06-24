@@ -1,0 +1,1173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Trajecta — Stock Trajectory Predictor</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600&family=Space+Mono&display=swap" rel="stylesheet" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/papaparse/5.4.1/papaparse.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --navy: #0A0F1E;
+      --slate: #141929;
+      --panel: #1A2035;
+      --border: #252D45;
+      --blue: #3B7EF6;
+      --blue-dim: rgba(59,126,246,0.15);
+      --blue-glow: rgba(59,126,246,0.35);
+      --teal: #2ECECA;
+      --red: #F05260;
+      --amber: #F59E0B;
+      --white: #F0F4FF;
+      --muted: #8892A4;
+      --faint: #4A5568;
+      --font-display: 'Space Grotesk', sans-serif;
+      --font-body: 'Inter', sans-serif;
+      --font-mono: 'Space Mono', monospace;
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--navy);
+      color: var(--white);
+      font-family: var(--font-body);
+      font-size: 15px;
+      line-height: 1.6;
+      overflow: hidden;
+    }
+
+    /* ── LAYOUT ── */
+    .layout {
+      display: grid;
+      grid-template-rows: 56px 1fr;
+      grid-template-columns: 300px 1fr;
+      height: 100vh;
+    }
+
+    /* ── TOP BAR ── */
+    .topbar {
+      grid-column: 1 / -1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 24px;
+      background: var(--slate);
+      border-bottom: 1px solid var(--border);
+      z-index: 10;
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 18px;
+      letter-spacing: -0.5px;
+      color: var(--white);
+    }
+
+    .logo-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--blue);
+      box-shadow: 0 0 8px var(--blue-glow);
+    }
+
+    .topbar-meta {
+      font-size: 12px;
+      color: var(--muted);
+      font-family: var(--font-mono);
+    }
+
+    .tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--blue-dim);
+      color: var(--blue);
+      border: 1px solid var(--blue-glow);
+      border-radius: 4px;
+      padding: 3px 10px;
+      font-size: 11px;
+      font-family: var(--font-mono);
+      font-weight: 500;
+      letter-spacing: 0.5px;
+    }
+
+    .tag.teal { background: rgba(46,206,202,0.12); color: var(--teal); border-color: rgba(46,206,202,0.3); }
+    .tag.red { background: rgba(240,82,96,0.12); color: var(--red); border-color: rgba(240,82,96,0.3); }
+    .tag.amber { background: rgba(245,158,11,0.12); color: var(--amber); border-color: rgba(245,158,11,0.3); }
+
+    /* ── SIDEBAR ── */
+    .sidebar {
+      background: var(--slate);
+      border-right: 1px solid var(--border);
+      overflow-y: auto;
+      padding: 24px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+
+    .sidebar::-webkit-scrollbar { width: 4px; }
+    .sidebar::-webkit-scrollbar-track { background: transparent; }
+    .sidebar::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+    .section-label {
+      font-size: 11px;
+      font-family: var(--font-mono);
+      letter-spacing: 1.5px;
+      color: var(--muted);
+      text-transform: uppercase;
+      margin-bottom: 12px;
+    }
+
+    /* ── UPLOAD ZONE ── */
+    .upload-zone {
+      border: 1.5px dashed var(--border);
+      border-radius: 10px;
+      padding: 24px 16px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+      position: relative;
+    }
+
+    .upload-zone:hover, .upload-zone.dragover {
+      border-color: var(--blue);
+      background: var(--blue-dim);
+    }
+
+    .upload-zone input[type="file"] {
+      position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%;
+    }
+
+    .upload-icon {
+      width: 36px; height: 36px;
+      margin: 0 auto 10px;
+      background: var(--blue-dim);
+      border-radius: 8px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 18px;
+    }
+
+    .upload-title {
+      font-family: var(--font-display);
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--white);
+      margin-bottom: 4px;
+    }
+
+    .upload-sub {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .upload-formats {
+      margin-top: 10px;
+      display: flex;
+      gap: 4px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+
+    /* ── DATA PILL ── */
+    .data-pill {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 14px;
+      display: none;
+    }
+
+    .data-pill-label { font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+    .data-pill-value { font-family: var(--font-mono); font-size: 12px; color: var(--teal); }
+
+    /* ── CONTROLS ── */
+    .control-group { display: flex; flex-direction: column; gap: 8px; }
+
+    .ctrl-label {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--muted);
+      letter-spacing: 0.3px;
+    }
+
+    .ctrl-input {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--white);
+      font-family: var(--font-body);
+      font-size: 14px;
+      padding: 10px 14px;
+      width: 100%;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    .ctrl-input:focus { border-color: var(--blue); }
+    .ctrl-input::placeholder { color: var(--faint); }
+
+    /* ── MODEL SELECTOR ── */
+    .model-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 6px;
+    }
+
+    .model-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 14px;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+    }
+
+    .model-card:hover { border-color: var(--faint); }
+    .model-card.active { border-color: var(--blue); background: var(--blue-dim); }
+    .model-card input[type="radio"] { display: none; }
+
+    .model-icon {
+      width: 28px; height: 28px; flex-shrink: 0;
+      border-radius: 6px;
+      background: var(--blue-dim);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 14px;
+    }
+
+    .model-card.active .model-icon { background: rgba(59,126,246,0.3); }
+
+    .model-name {
+      font-family: var(--font-display);
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--white);
+      margin-bottom: 2px;
+    }
+
+    .model-desc { font-size: 11px; color: var(--muted); line-height: 1.4; }
+
+    /* ── SLIDER ── */
+    .slider-row { display: flex; align-items: center; gap: 10px; }
+
+    .ctrl-slider {
+      flex: 1;
+      appearance: none;
+      height: 3px;
+      border-radius: 2px;
+      background: var(--border);
+      outline: none;
+    }
+
+    .ctrl-slider::-webkit-slider-thumb {
+      appearance: none;
+      width: 14px; height: 14px;
+      border-radius: 50%;
+      background: var(--blue);
+      cursor: pointer;
+      box-shadow: 0 0 6px var(--blue-glow);
+    }
+
+    .slider-value {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--blue);
+      min-width: 36px;
+      text-align: right;
+    }
+
+    /* ── RUN BUTTON ── */
+    .run-btn {
+      width: 100%;
+      padding: 13px;
+      border-radius: 10px;
+      border: none;
+      background: var(--blue);
+      color: white;
+      font-family: var(--font-display);
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      letter-spacing: 0.3px;
+      transition: opacity 0.2s, transform 0.1s;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .run-btn:hover { opacity: 0.9; }
+    .run-btn:active { transform: scale(0.98); }
+    .run-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .run-btn::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.1), transparent);
+      transform: translateX(-100%);
+      transition: transform 0.4s;
+    }
+
+    .run-btn.loading::after { transform: translateX(100%); }
+
+    /* ── MAIN CANVAS ── */
+    .main {
+      overflow-y: auto;
+      background: var(--navy);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .main::-webkit-scrollbar { width: 4px; }
+    .main::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+    /* ── HERO / EMPTY STATE ── */
+    .hero {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 48px 32px;
+      min-height: 100%;
+      text-align: center;
+    }
+
+    .hero canvas {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      opacity: 0.3;
+      pointer-events: none;
+    }
+
+    .hero-inner { position: relative; z-index: 2; }
+
+    .hero-eyebrow {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 2px;
+      color: var(--blue);
+      margin-bottom: 16px;
+      text-transform: uppercase;
+    }
+
+    .hero-title {
+      font-family: var(--font-display);
+      font-size: clamp(28px, 4vw, 48px);
+      font-weight: 700;
+      line-height: 1.1;
+      letter-spacing: -1.5px;
+      margin-bottom: 16px;
+      color: var(--white);
+    }
+
+    .hero-title span { color: var(--blue); }
+
+    .hero-sub {
+      font-size: 15px;
+      color: var(--muted);
+      max-width: 420px;
+      margin-bottom: 32px;
+      line-height: 1.7;
+    }
+
+    .hero-steps {
+      display: flex;
+      gap: 12px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+
+    .hero-step {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .step-num {
+      width: 20px; height: 20px;
+      border-radius: 50%;
+      background: var(--blue-dim);
+      color: var(--blue);
+      font-size: 11px;
+      font-weight: 700;
+      display: flex; align-items: center; justify-content: center;
+      font-family: var(--font-mono);
+      flex-shrink: 0;
+    }
+
+    /* ── RESULTS ── */
+    .results { padding: 28px 32px; display: none; flex-direction: column; gap: 24px; }
+
+    .results-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .results-title {
+      font-family: var(--font-display);
+      font-size: 20px;
+      font-weight: 600;
+      letter-spacing: -0.5px;
+    }
+
+    .results-meta { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    /* ── STAT CARDS ── */
+    .stat-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 12px;
+    }
+
+    .stat-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 18px;
+    }
+
+    .stat-label { font-size: 11px; color: var(--muted); margin-bottom: 6px; letter-spacing: 0.3px; }
+    .stat-value { font-family: var(--font-display); font-size: 22px; font-weight: 600; color: var(--white); }
+    .stat-sub { font-size: 11px; color: var(--muted); margin-top: 3px; font-family: var(--font-mono); }
+
+    .stat-card.up .stat-value { color: var(--teal); }
+    .stat-card.down .stat-value { color: var(--red); }
+    .stat-card.accent .stat-value { color: var(--blue); }
+
+    /* ── CHART PANELS ── */
+    .chart-panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px 24px;
+    }
+
+    .chart-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 20px;
+    }
+
+    .chart-title {
+      font-family: var(--font-display);
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--white);
+    }
+
+    .chart-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+    .chart-legend {
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      color: var(--muted);
+      font-family: var(--font-mono);
+    }
+
+    .legend-dot { width: 8px; height: 8px; border-radius: 50%; }
+
+    /* ── PERCENTILE TABLE ── */
+    .pct-table {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 10px;
+    }
+
+    .pct-cell {
+      background: var(--navy);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 16px;
+      text-align: center;
+    }
+
+    .pct-name { font-size: 11px; color: var(--muted); margin-bottom: 4px; font-family: var(--font-mono); }
+    .pct-price { font-family: var(--font-display); font-size: 18px; font-weight: 600; }
+    .pct-delta { font-size: 11px; margin-top: 4px; font-family: var(--font-mono); }
+
+    .pct-cell.bearish .pct-price { color: var(--red); }
+    .pct-cell.bearish .pct-delta { color: rgba(240,82,96,0.7); }
+    .pct-cell.neutral .pct-price { color: var(--blue); }
+    .pct-cell.neutral .pct-delta { color: rgba(59,126,246,0.7); }
+    .pct-cell.bullish .pct-price { color: var(--teal); }
+    .pct-cell.bullish .pct-delta { color: rgba(46,206,202,0.7); }
+
+    /* ── ERROR ── */
+    .error-bar {
+      background: rgba(240,82,96,0.1);
+      border: 1px solid rgba(240,82,96,0.3);
+      border-radius: 8px;
+      padding: 12px 16px;
+      color: var(--red);
+      font-size: 13px;
+      display: none;
+      margin: 16px 32px 0;
+    }
+
+    /* ── MISC ── */
+    .divider { height: 1px; background: var(--border); }
+
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.5} }
+    .loading-pulse { animation: pulse 1.5s infinite; }
+
+    @media (max-width: 700px) {
+      .layout { grid-template-columns: 1fr; grid-template-rows: 56px auto 1fr; overflow: auto; }
+      html, body { overflow: auto; }
+      .sidebar { overflow: visible; }
+      .main { overflow: visible; min-height: 0; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="layout">
+
+  <!-- TOP BAR -->
+  <header class="topbar">
+    <div class="logo">
+      <div class="logo-dot"></div>
+      Trajecta
+    </div>
+    <div class="topbar-meta" id="topbar-status">Upload a file to begin</div>
+    <div id="topbar-tags" style="display:flex;gap:6px;"></div>
+  </header>
+
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+
+    <div>
+      <div class="section-label">Data source</div>
+      <div class="upload-zone" id="uploadZone">
+        <input type="file" id="fileInput" accept=".csv,.xlsx,.xls,.json" />
+        <div class="upload-icon">📂</div>
+        <div class="upload-title">Drop file here</div>
+        <div class="upload-sub">or click to browse</div>
+        <div class="upload-formats">
+          <span class="tag">CSV</span>
+          <span class="tag">XLSX</span>
+          <span class="tag">JSON</span>
+        </div>
+      </div>
+
+      <div class="data-pill" id="dataPill">
+        <div class="data-pill-label">Loaded</div>
+        <div class="data-pill-value" id="dataPillText">—</div>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-label">Model</div>
+      <div class="model-grid">
+        <label class="model-card active" onclick="selectModel(this,'monte-carlo')">
+          <input type="radio" name="model" value="monte-carlo" checked />
+          <div class="model-icon">🎲</div>
+          <div>
+            <div class="model-name">Monte Carlo</div>
+            <div class="model-desc">Random paths via repeated sampling. Best for risk visualization.</div>
+          </div>
+        </label>
+        <label class="model-card" onclick="selectModel(this,'gbm')">
+          <input type="radio" name="model" value="gbm" />
+          <div class="model-icon">📈</div>
+          <div>
+            <div class="model-name">GBM</div>
+            <div class="model-desc">Geometric Brownian Motion. Lognormal return distribution.</div>
+          </div>
+        </label>
+        <label class="model-card" onclick="selectModel(this,'binomial')">
+          <input type="radio" name="model" value="binomial" />
+          <div class="model-icon">🌲</div>
+          <div>
+            <div class="model-name">Binomial Tree</div>
+            <div class="model-desc">Discrete up/down lattice. Exact probability at each node.</div>
+          </div>
+        </label>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-label">Parameters</div>
+      <div style="display:flex;flex-direction:column;gap:16px;">
+
+        <div class="control-group">
+          <div class="ctrl-label">Forecast horizon (days)</div>
+          <div class="slider-row">
+            <input type="range" class="ctrl-slider" id="horizonSlider" min="5" max="365" value="30" oninput="document.getElementById('horizonVal').innerText=this.value" />
+            <span class="slider-value" id="horizonVal">30</span>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <div class="ctrl-label">Simulations / paths</div>
+          <div class="slider-row">
+            <input type="range" class="ctrl-slider" id="simsSlider" min="50" max="5000" value="1000" step="50" oninput="document.getElementById('simsVal').innerText=parseInt(this.value).toLocaleString()" />
+            <span class="slider-value" id="simsVal">1,000</span>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <div class="ctrl-label">Volatility override (annual %) — 0 = use data</div>
+          <input type="number" class="ctrl-input" id="volOverride" min="0" max="500" step="0.1" placeholder="Auto from data" />
+        </div>
+
+      </div>
+    </div>
+
+    <button class="run-btn" id="runBtn" onclick="runPrediction()" disabled>
+      Generate trajectories
+    </button>
+
+  </aside>
+
+  <!-- MAIN -->
+  <main class="main" id="main">
+
+    <!-- HERO -->
+    <div class="hero" id="hero" style="position:relative;">
+      <canvas id="bgCanvas"></canvas>
+      <div class="hero-inner">
+        <div class="hero-eyebrow">Stochastic Price Modelling</div>
+        <h1 class="hero-title">Where could this<br/><span>stock go?</span></h1>
+        <p class="hero-sub">Upload any historical price file and Trajecta models the range of possible futures using Monte Carlo, GBM, or Binomial Tree methods.</p>
+        <div class="hero-steps">
+          <div class="hero-step"><span class="step-num">1</span> Upload CSV, Excel, or JSON</div>
+          <div class="hero-step"><span class="step-num">2</span> Pick a model</div>
+          <div class="hero-step"><span class="step-num">3</span> Generate trajectories</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ERROR -->
+    <div class="error-bar" id="errorBar"></div>
+
+    <!-- RESULTS -->
+    <div class="results" id="results">
+
+      <div class="results-header">
+        <div>
+          <div class="results-title" id="resultsTitle">Forecast Results</div>
+          <div style="font-size:12px;color:var(--muted);margin-top:4px;" id="resultsSubtitle"></div>
+        </div>
+        <div class="results-meta" id="resultsMeta"></div>
+      </div>
+
+      <div class="stat-grid" id="statGrid"></div>
+
+      <div class="chart-panel">
+        <div class="chart-header">
+          <div>
+            <div class="chart-title" id="trajTitle">Trajectory fan</div>
+            <div class="chart-sub">Simulated paths with percentile bands</div>
+          </div>
+          <div class="chart-legend">
+            <div class="legend-item"><div class="legend-dot" style="background:var(--red)"></div>95th / 5th</div>
+            <div class="legend-item"><div class="legend-dot" style="background:var(--amber)"></div>75th / 25th</div>
+            <div class="legend-item"><div class="legend-dot" style="background:var(--blue)"></div>Median</div>
+          </div>
+        </div>
+        <div style="position:relative;height:300px;">
+          <canvas id="trajChart"></canvas>
+        </div>
+      </div>
+
+      <div class="chart-panel">
+        <div class="chart-header">
+          <div>
+            <div class="chart-title">Price distribution at forecast end</div>
+            <div class="chart-sub" id="distSubtitle"></div>
+          </div>
+        </div>
+        <div style="position:relative;height:220px;">
+          <canvas id="distChart"></canvas>
+        </div>
+      </div>
+
+      <div class="chart-panel">
+        <div class="chart-header">
+          <div>
+            <div class="chart-title">Probability scenarios</div>
+            <div class="chart-sub">Percentile outcomes vs current price</div>
+          </div>
+        </div>
+        <div class="pct-table" id="pctTable"></div>
+      </div>
+
+    </div>
+  </main>
+
+</div>
+
+<script>
+  /* ───────────── DATA & STATE ───────────── */
+  let priceData = null;
+  let trajChartInst = null;
+  let distChartInst = null;
+
+  /* ───────────── BACKGROUND ANIMATION ───────────── */
+  (function initBg() {
+    const canvas = document.getElementById('bgCanvas');
+    const ctx = canvas.getContext('2d');
+    let paths = [];
+
+    function resize() {
+      canvas.width = canvas.offsetWidth;
+      canvas.height = canvas.offsetHeight;
+    }
+
+    function makePath() {
+      const n = 80;
+      const pts = [0.5 + (Math.random() - 0.5) * 0.2];
+      for (let i = 1; i <= n; i++) {
+        pts.push(pts[i-1] + (Math.random() - 0.5) * 0.015);
+      }
+      return { pts, color: Math.random() > 0.5 ? '#3B7EF6' : '#2ECECA', offset: Math.random() * n };
+    }
+
+    function draw(ts) {
+      if (!canvas.offsetParent) return requestAnimationFrame(draw);
+      resize();
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const now = ts / 4000;
+
+      if (paths.length < 12) {
+        for (let i = 0; i < 12; i++) paths.push(makePath());
+      }
+
+      paths.forEach(path => {
+        const n = path.pts.length;
+        ctx.beginPath();
+        for (let i = 0; i < n; i++) {
+          const x = (i / (n - 1)) * canvas.width;
+          const y = (path.pts[i] + Math.sin(now + path.offset + i * 0.1) * 0.02) * canvas.height;
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.strokeStyle = path.color;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      });
+
+      requestAnimationFrame(draw);
+    }
+
+    requestAnimationFrame(draw);
+  })();
+
+  /* ───────────── FILE HANDLING ───────────── */
+  const uploadZone = document.getElementById('uploadZone');
+  const fileInput = document.getElementById('fileInput');
+
+  uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('dragover'); });
+  uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('dragover'));
+  uploadZone.addEventListener('drop', e => {
+    e.preventDefault();
+    uploadZone.classList.remove('dragover');
+    if (e.dataTransfer.files[0]) processFile(e.dataTransfer.files[0]);
+  });
+  fileInput.addEventListener('change', e => { if (e.target.files[0]) processFile(e.target.files[0]); });
+
+  function processFile(file) {
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      try {
+        let raw = [];
+        const name = file.name.toLowerCase();
+
+        if (name.endsWith('.json')) {
+          raw = JSON.parse(ev.target.result);
+          if (!Array.isArray(raw)) raw = Object.values(raw);
+        } else if (name.endsWith('.csv')) {
+          const res = Papa.parse(ev.target.result, { header: true, dynamicTyping: false, skipEmptyLines: true });
+          raw = res.data;
+        } else if (name.endsWith('.xlsx') || name.endsWith('.xls')) {
+          const wb = XLSX.read(ev.target.result, { type: 'binary' });
+          raw = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]]);
+        }
+
+        priceData = extractSeries(raw);
+        onDataLoaded(file.name, priceData);
+        hideError();
+      } catch (err) {
+        showError('Could not parse file: ' + err.message);
+      }
+    };
+    if (file.name.endsWith('.xlsx') || file.name.endsWith('.xls')) {
+      reader.readAsBinaryString(file);
+    } else {
+      reader.readAsText(file);
+    }
+  }
+
+  function extractSeries(raw) {
+    if (!raw || raw.length < 2) throw new Error('Need at least 2 rows');
+    const keys = Object.keys(raw[0]);
+
+    let dateCol = null, priceCol = null;
+    const datePriority = ['date','time','datetime','Date','Time'];
+    const pricePriority = ['close','adj close','adjusted close','price','Close','Price','last'];
+
+    for (const k of datePriority) { if (keys.includes(k)) { dateCol = k; break; } }
+    for (const k of pricePriority) { if (keys.includes(k)) { priceCol = k; break; } }
+
+    if (!dateCol) for (const k of keys) { if (k.toLowerCase().includes('date') || k.toLowerCase().includes('time')) { dateCol = k; break; } }
+    if (!priceCol) for (const k of keys) { const lk = k.toLowerCase(); if (lk.includes('close') || lk.includes('price') || lk === 'last') { priceCol = k; break; } }
+
+    if (!dateCol || !priceCol) {
+      if (keys.length >= 2) { dateCol = keys[0]; priceCol = keys[1]; }
+      else throw new Error('Cannot identify date and price columns. Ensure your file has at least 2 columns.');
+    }
+
+    const series = raw.map(row => {
+      const rawPrice = String(row[priceCol]).replace(/[$,€£₹\s]/g, '');
+      return { date: new Date(row[dateCol]), price: parseFloat(rawPrice) };
+    }).filter(d => !isNaN(d.price) && !isNaN(d.date.getTime()))
+      .sort((a, b) => a.date - b.date);
+
+    if (series.length < 10) throw new Error('Need at least 10 valid price rows after parsing.');
+
+    const returns = [];
+    for (let i = 1; i < series.length; i++) {
+      returns.push(Math.log(series[i].price / series[i - 1].price));
+    }
+
+    const mean = returns.reduce((a, b) => a + b, 0) / returns.length;
+    const variance = returns.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / returns.length;
+    const dailyVol = Math.sqrt(variance);
+
+    return {
+      series, returns,
+      currentPrice: series[series.length - 1].price,
+      dailyVol,
+      annualVol: dailyVol * Math.sqrt(252),
+      annualDrift: mean * 252,
+      dateCol, priceCol,
+      fileName: '',
+      n: series.length
+    };
+  }
+
+  function onDataLoaded(fileName, d) {
+    priceData.fileName = fileName;
+    document.getElementById('dataPill').style.display = 'block';
+    document.getElementById('dataPillText').innerText =
+      `${d.n} rows · ${d.series[0].date.toLocaleDateString()} → ${d.series[d.n-1].date.toLocaleDateString()} · Last: $${d.currentPrice.toFixed(2)}`;
+    document.getElementById('topbar-status').innerText = `${fileName} · ${d.n} data points loaded`;
+    document.getElementById('runBtn').disabled = false;
+  }
+
+  /* ───────────── MODEL SELECTOR ───────────── */
+  function selectModel(el, val) {
+    document.querySelectorAll('.model-card').forEach(c => c.classList.remove('active'));
+    el.classList.add('active');
+  }
+
+  /* ───────────── MATH ───────────── */
+  function boxMuller() {
+    let u, v, s;
+    do { u = Math.random() * 2 - 1; v = Math.random() * 2 - 1; s = u * u + v * v; } while (s >= 1 || s === 0);
+    return u * Math.sqrt(-2 * Math.log(s) / s);
+  }
+
+  function generateMonteCarlo(S0, mu, sigma, days, sims) {
+    const paths = [];
+    for (let s = 0; s < sims; s++) {
+      const path = [S0];
+      for (let t = 1; t <= days; t++) {
+        const dt = 1 / 252;
+        const Z = boxMuller();
+        path.push(path[t-1] * Math.exp((mu - 0.5 * sigma * sigma) * dt + sigma * Math.sqrt(dt) * Z));
+      }
+      paths.push(path);
+    }
+    return paths;
+  }
+
+  function generateGBM(S0, mu, sigma, days, sims) {
+    const paths = [];
+    const dt = 1 / 252;
+    for (let s = 0; s < sims; s++) {
+      const path = [S0];
+      for (let t = 1; t <= days; t++) {
+        const Z = boxMuller();
+        path.push(path[t-1] * Math.exp((mu - 0.5 * sigma * sigma) * dt + sigma * Math.sqrt(dt) * Z));
+      }
+      paths.push(path);
+    }
+    return paths;
+  }
+
+  function generateBinomial(S0, sigma, days, maxDepth) {
+    const dt = 1 / 252;
+    const u = Math.exp(sigma * Math.sqrt(dt));
+    const d = 1 / u;
+    const p = 0.5;
+    const depth = Math.min(days, maxDepth);
+
+    function traverse(t, price, path, paths) {
+      path.push(price);
+      if (t === depth) { paths.push([...path]); path.pop(); return; }
+      traverse(t + 1, price * u, path, paths);
+      traverse(t + 1, price * d, path, paths);
+      path.pop();
+    }
+
+    const paths = [];
+    traverse(0, S0, [], paths);
+    return paths;
+  }
+
+  function pct(arr, p) {
+    const sorted = [...arr].sort((a, b) => a - b);
+    const idx = p * (sorted.length - 1);
+    const lo = Math.floor(idx), hi = Math.ceil(idx);
+    return sorted[lo] * (1 - (idx % 1)) + sorted[hi] * (idx % 1);
+  }
+
+  function percentilesAtDay(trajs, day) {
+    const prices = trajs.map(t => t[Math.min(day, t.length - 1)]).filter(v => isFinite(v) && v > 0);
+    return {
+      p5: pct(prices, 0.05), p25: pct(prices, 0.25), p50: pct(prices, 0.50),
+      p75: pct(prices, 0.75), p95: pct(prices, 0.95)
+    };
+  }
+
+  /* ───────────── MAIN RUN ───────────── */
+  function runPrediction() {
+    if (!priceData) return;
+
+    const horizon = parseInt(document.getElementById('horizonSlider').value);
+    const sims = parseInt(document.getElementById('simsSlider').value);
+    const model = document.querySelector('input[name="model"]:checked').value;
+    const volInput = parseFloat(document.getElementById('volOverride').value);
+    const sigma = (!isNaN(volInput) && volInput > 0) ? (volInput / 100) : priceData.annualVol;
+    const mu = priceData.annualDrift;
+    const S0 = priceData.currentPrice;
+
+    const btn = document.getElementById('runBtn');
+    btn.disabled = true;
+    btn.innerText = 'Calculating…';
+    btn.classList.add('loading-pulse');
+
+    setTimeout(() => {
+      let trajs;
+      let modelLabel;
+
+      if (model === 'monte-carlo') {
+        trajs = generateMonteCarlo(S0, mu, sigma, horizon, sims);
+        modelLabel = 'Monte Carlo';
+      } else if (model === 'gbm') {
+        trajs = generateGBM(S0, mu, sigma, horizon, sims);
+        modelLabel = 'GBM';
+      } else {
+        const depth = Math.min(horizon, 10);
+        trajs = generateBinomial(S0, sigma, horizon, depth);
+        modelLabel = 'Binomial Tree';
+      }
+
+      const endPrices = trajs.map(t => t[t.length - 1]).filter(v => isFinite(v) && v > 0);
+      const finalPcts = {
+        p5: pct(endPrices, 0.05), p25: pct(endPrices, 0.25), p50: pct(endPrices, 0.50),
+        p75: pct(endPrices, 0.75), p95: pct(endPrices, 0.95)
+      };
+
+      renderResults(trajs, endPrices, finalPcts, horizon, modelLabel, sigma, mu, S0);
+
+      btn.disabled = false;
+      btn.innerText = 'Generate trajectories';
+      btn.classList.remove('loading-pulse');
+    }, 30);
+  }
+
+  /* ───────────── RENDER ───────────── */
+  function renderResults(trajs, endPrices, fp, horizon, modelLabel, sigma, mu, S0) {
+    document.getElementById('hero').style.display = 'none';
+    const res = document.getElementById('results');
+    res.style.display = 'flex';
+
+    const upProb = (endPrices.filter(p => p > S0).length / endPrices.length * 100).toFixed(1);
+    const maxDD = endPrices.reduce((acc, p) => Math.min(acc, (p - S0) / S0 * 100), 0).toFixed(1);
+
+    document.getElementById('resultsTitle').innerText = `${modelLabel} · ${horizon}-day forecast`;
+    document.getElementById('resultsSubtitle').innerText = `Based on ${priceData.n} historical data points · ${priceData.fileName}`;
+    document.getElementById('resultsMeta').innerHTML = `
+      <span class="tag">${modelLabel}</span>
+      <span class="tag teal">${endPrices.length.toLocaleString()} paths</span>
+      <span class="tag amber">${horizon}d horizon</span>
+    `;
+
+    const drift = ((fp.p50 - S0) / S0 * 100);
+    const driftStr = (drift >= 0 ? '+' : '') + drift.toFixed(1) + '%';
+
+    document.getElementById('statGrid').innerHTML = `
+      <div class="stat-card accent">
+        <div class="stat-label">Current price</div>
+        <div class="stat-value">$${S0.toFixed(2)}</div>
+        <div class="stat-sub">Starting point</div>
+      </div>
+      <div class="stat-card ${fp.p50 >= S0 ? 'up' : 'down'}">
+        <div class="stat-label">Median forecast</div>
+        <div class="stat-value">$${fp.p50.toFixed(2)}</div>
+        <div class="stat-sub">${driftStr} expected</div>
+      </div>
+      <div class="stat-card up">
+        <div class="stat-label">P(price rises)</div>
+        <div class="stat-value">${upProb}%</div>
+        <div class="stat-sub">probability of gain</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Annual volatility</div>
+        <div class="stat-value">${(sigma * 100).toFixed(1)}%</div>
+        <div class="stat-sub">σ used in model</div>
+      </div>
+    `;
+
+    const titleMap = { 'Monte Carlo': 'Monte Carlo path fan', 'GBM': 'GBM trajectory fan', 'Binomial Tree': 'Binomial lattice paths' };
+    document.getElementById('trajTitle').innerText = titleMap[modelLabel] || 'Trajectory fan';
+
+    // --- trajectory chart ---
+    const days = Array.from({ length: horizon + 1 }, (_, i) => i);
+    const step = Math.max(1, Math.floor(horizon / 60));
+    const sampledDays = days.filter((_, i) => i % step === 0);
+
+    const p5s = [], p25s = [], p50s = [], p75s = [], p95s = [];
+    for (const d of sampledDays) {
+      const pp = percentilesAtDay(trajs, d);
+      p5s.push(pp.p5); p25s.push(pp.p25); p50s.push(pp.p50); p75s.push(pp.p75); p95s.push(pp.p95);
+    }
+
+    const ds = [];
+
+    // Sample up to 150 individual paths
+    const pathSample = trajs.slice(0, Math.min(150, trajs.length));
+    pathSample.forEach(path => {
+      ds.push({
+        data: sampledDays.map((d, i) => ({ x: d, y: path[Math.min(d, path.length - 1)] })),
+        borderColor: 'rgba(59,126,246,0.06)', borderWidth: 0.8, fill: false, pointRadius: 0, tension: 0, label: ''
+      });
+    });
+
+    ds.push({ label: '95th', data: sampledDays.map((d, i) => ({ x: d, y: p95s[i] })), borderColor: 'rgba(240,82,96,0.8)', borderWidth: 2, fill: false, pointRadius: 0, tension: 0.3 });
+    ds.push({ label: '75th', data: sampledDays.map((d, i) => ({ x: d, y: p75s[i] })), borderColor: 'rgba(245,158,11,0.7)', borderWidth: 1.5, fill: false, pointRadius: 0, tension: 0.3 });
+    ds.push({ label: 'Median', data: sampledDays.map((d, i) => ({ x: d, y: p50s[i] })), borderColor: 'rgba(59,126,246,1)', borderWidth: 2.5, fill: false, pointRadius: 0, tension: 0.3 });
+    ds.push({ label: '25th', data: sampledDays.map((d, i) => ({ x: d, y: p25s[i] })), borderColor: 'rgba(245,158,11,0.7)', borderWidth: 1.5, fill: false, pointRadius: 0, tension: 0.3 });
+    ds.push({ label: '5th', data: sampledDays.map((d, i) => ({ x: d, y: p5s[i] })), borderColor: 'rgba(240,82,96,0.8)', borderWidth: 2, fill: false, pointRadius: 0, tension: 0.3 });
+
+    if (trajChartInst) trajChartInst.destroy();
+    trajChartInst = new Chart(document.getElementById('trajChart').getContext('2d'), {
+      type: 'scatter',
+      data: { datasets: ds },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: { duration: 400 },
+        plugins: {
+          legend: {
+            display: true, position: 'bottom',
+            labels: { color: '#8892A4', usePointStyle: true, filter: item => item.text !== '' }
+          }
+        },
+        scales: {
+          x: { type: 'linear', title: { display: true, text: 'Day', color: '#8892A4' }, ticks: { color: '#8892A4' }, grid: { color: 'rgba(255,255,255,0.05)' } },
+          y: { title: { display: true, text: 'Price ($)', color: '#8892A4' }, ticks: { color: '#8892A4', callback: v => '$' + v.toFixed(0) }, grid: { color: 'rgba(255,255,255,0.05)' } }
+        }
+      }
+    });
+
+    // --- distribution chart ---
+    const bins = 40;
+    const min = Math.min(...endPrices), max = Math.max(...endPrices);
+    const binW = (max - min) / bins;
+    const counts = new Array(bins).fill(0);
+    endPrices.forEach(p => { const b = Math.min(Math.floor((p - min) / binW), bins - 1); counts[b]++; });
+    const binLabels = Array.from({ length: bins }, (_, i) => '$' + (min + i * binW).toFixed(0));
+
+    document.getElementById('distSubtitle').innerText = `${endPrices.length.toLocaleString()} simulated prices after ${horizon} trading days`;
+
+    if (distChartInst) distChartInst.destroy();
+    distChartInst = new Chart(document.getElementById('distChart').getContext('2d'), {
+      type: 'bar',
+      data: {
+        labels: binLabels,
+        datasets: [{
+          data: counts,
+          backgroundColor: counts.map((_, i) => {
+            const price = min + i * binW;
+            if (price < fp.p25) return 'rgba(240,82,96,0.7)';
+            if (price > fp.p75) return 'rgba(46,206,202,0.7)';
+            return 'rgba(59,126,246,0.7)';
+          }),
+          borderWidth: 0
+        }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: { duration: 400 },
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { ticks: { color: '#8892A4', maxTicksLimit: 8 }, grid: { display: false } },
+          y: { ticks: { color: '#8892A4' }, grid: { color: 'rgba(255,255,255,0.05)' }, beginAtZero: true }
+        }
+      }
+    });
+
+    // --- percentile table ---
+    const scenarios = [
+      { label: 'Bear case', sub: '5th percentile', price: fp.p5, cls: 'bearish' },
+      { label: 'Bear case', sub: '25th percentile', price: fp.p25, cls: 'bearish' },
+      { label: 'Base case', sub: 'Median', price: fp.p50, cls: 'neutral' },
+      { label: 'Bull case', sub: '75th percentile', price: fp.p75, cls: 'bullish' },
+      { label: 'Bull case', sub: '95th percentile', price: fp.p95, cls: 'bullish' },
+    ];
+
+    document.getElementById('pctTable').innerHTML = scenarios.map(sc => {
+      const delta = ((sc.price - S0) / S0 * 100);
+      const sign = delta >= 0 ? '+' : '';
+      return `<div class="pct-cell ${sc.cls}">
+        <div class="pct-name">${sc.sub}</div>
+        <div class="pct-price">$${sc.price.toFixed(2)}</div>
+        <div class="pct-delta">${sign}${delta.toFixed(1)}%</div>
+      </div>`;
+    }).join('');
+  }
+
+  /* ───────────── UTILS ───────────── */
+  function showError(msg) {
+    const el = document.getElementById('errorBar');
+    el.innerText = '⚠ ' + msg;
+    el.style.display = 'block';
+  }
+
+  function hideError() {
+    document.getElementById('errorBar').style.display = 'none';
+  }
+</script>
+</body>
+</html>
